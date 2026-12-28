@@ -34,4 +34,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(Attendance::class, 'user_id');
     }
+
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(Correction::class, 'user_id');
+    }
 }
