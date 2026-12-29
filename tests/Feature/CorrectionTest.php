@@ -33,7 +33,7 @@ class CorrectionTest extends TestCase
 
         config([
             'services.gemini.key' => 'test-gemini-key',
-            'services.gemini.model' => 'gemini-2.5-flash',
+            'services.gemini.model' => 'gemini-3.5-flash-lite',
             'services.gemini.timeout' => 10,
         ]);
 
@@ -431,6 +431,10 @@ class CorrectionTest extends TestCase
         $this->postJson("/api/corrections/{$ownCorrection->id}/approve")
             ->assertForbidden()
             ->assertJson(['message' => 'You cannot approve your own correction.']);
+
+        $this->postJson("/api/corrections/{$ownCorrection->id}/reject")
+            ->assertForbidden()
+            ->assertJson(['message' => 'You cannot reject your own correction.']);
 
         $this->assertDatabaseHas('corrections', [
             'id' => $ownCorrection->id,

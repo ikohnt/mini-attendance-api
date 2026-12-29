@@ -23,6 +23,11 @@ class GeminiCorrectionException extends RuntimeException
         return new self('Gemini API request timed out. Please try again.', 504);
     }
 
+    public static function connectionFailed(): self
+    {
+        return new self('Could not connect to Gemini API. Please try again.', 502);
+    }
+
     public static function requestFailed(int $upstreamStatus): self
     {
         return new self("Gemini API request failed (HTTP {$upstreamStatus}).", 502);

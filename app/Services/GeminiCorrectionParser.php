@@ -25,7 +25,7 @@ class GeminiCorrectionParser
             throw GeminiCorrectionException::notConfigured();
         }
 
-        $model = (string) config('services.gemini.model', 'gemini-2.5-flash');
+        $model = (string) config('services.gemini.model', 'gemini-3.5-flash-lite');
         $timeout = max(1, (int) config('services.gemini.timeout', 15));
         $referenceDate = ($today ?? now('Asia/Jakarta'))->copy()->timezone('Asia/Jakarta');
 
@@ -74,8 +74,13 @@ class GeminiCorrectionParser
                         ],
                     ],
                 ]);
-        } catch (ConnectionException) {
-            throw GeminiCorrectionException::timeout();
+        } catch (ConnectionException $e) {
+            $msg = strtolower($e->getMessage());
+            if (str_contains($msg, 'timed out') || str_contains($msg, 'curl error 28')) {
+                throw GeminiCorrectionException::timeout();
+            }
+
+            throw GeminiCorrectionException::connectionFailed();
         }
 
         if ($response->failed()) {

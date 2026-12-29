@@ -208,7 +208,7 @@ class CorrectionController extends Controller
 
         if ($correction->user_id === $request->user()->id) {
             return response()->json([
-                'message' => 'You cannot approve your own correction.',
+                'message' => 'You cannot reject your own correction.',
             ], 403);
         }
 
