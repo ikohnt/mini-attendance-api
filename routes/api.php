@@ -11,7 +11,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/attendance/check-in', [AttendanceController::class, 'checkIn']);
     Route::get('/attendance/me', [AttendanceController::class, 'me']);
 
-    Route::post('/corrections', [CorrectionController::class, 'store']);
+    Route::post('/corrections', [CorrectionController::class, 'store'])
+        ->middleware('throttle:corrections');
     Route::post('/corrections/{correction}/approve', [CorrectionController::class, 'approve']);
     Route::post('/corrections/{correction}/reject', [CorrectionController::class, 'reject']);
 });

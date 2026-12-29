@@ -110,6 +110,12 @@ class CorrectionController extends Controller
             ], 403);
         }
 
+        if ($correction->user_id === $request->user()->id) {
+            return response()->json([
+                'message' => 'You cannot approve your own correction.',
+            ], 403);
+        }
+
         try {
             return DB::transaction(function () use ($request, $correction): JsonResponse {
                 $locked = Correction::whereKey($correction->id)
@@ -155,10 +161,11 @@ class CorrectionController extends Controller
                     'site_id' => $site->id,
                     'check_in_at' => $checkInAt,
                     'check_in_date' => $locked->requested_date,
-                    'lat' => (float) $site->lat,
-                    'lng' => (float) $site->lng,
-                    'distance_m' => 0,
+                    'lat' => null,
+                    'lng' => null,
+                    'distance_m' => null,
                     'status' => $attendanceStatus,
+                    'source' => 'correction',
                 ]);
 
                 $reviewedAt = now('Asia/Jakarta');
@@ -179,6 +186,7 @@ class CorrectionController extends Controller
                     'attendance' => [
                         'id' => $attendance->id,
                         'status' => $attendance->status,
+                        'source' => $attendance->source,
                         'check_in_at' => $attendance->check_in_at->timezone('Asia/Jakarta')->toIso8601String(),
                     ],
                 ], 200);
@@ -195,6 +203,12 @@ class CorrectionController extends Controller
         if ($request->user()->role !== 'monitor') {
             return response()->json([
                 'message' => 'Only users with the monitor role can review corrections.',
+            ], 403);
+        }
+
+        if ($correction->user_id === $request->user()->id) {
+            return response()->json([
+                'message' => 'You cannot approve your own correction.',
             ], 403);
         }
 

@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
     'lng',
     'distance_m',
     'status',
+    'source',
 ])]
 class Attendance extends Model
 {

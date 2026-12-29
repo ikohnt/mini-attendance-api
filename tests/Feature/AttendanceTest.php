@@ -88,6 +88,7 @@ class AttendanceTest extends TestCase
             'site_id' => $this->site->id,
             'check_in_date' => '2026-12-28',
             'status' => 'on_time',
+            'source' => 'gps',
         ]);
     }
 

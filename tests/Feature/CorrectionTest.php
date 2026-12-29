@@ -326,6 +326,7 @@ class CorrectionTest extends TestCase
                 'reviewed_by' => $this->monitor->id,
                 'attendance' => [
                     'status' => 'on_time',
+                    'source' => 'correction',
                     'check_in_at' => '2026-12-27T08:00:00+07:00',
                 ],
             ]);
@@ -334,6 +335,10 @@ class CorrectionTest extends TestCase
             'user_id' => $this->operator->id,
             'check_in_date' => '2026-12-27',
             'status' => 'on_time',
+            'source' => 'correction',
+            'lat' => null,
+            'lng' => null,
+            'distance_m' => null,
         ]);
         $this->assertDatabaseCount('attendance', 1);
 
@@ -408,5 +413,53 @@ class CorrectionTest extends TestCase
         // Cannot approve or reject after rejection
         $this->postJson("/api/corrections/{$correction->id}/approve")->assertStatus(409);
         $this->postJson("/api/corrections/{$correction->id}/reject")->assertStatus(409);
+    }
+
+    public function test_monitor_cannot_approve_their_own_correction(): void
+    {
+        $ownCorrection = Correction::create([
+            'user_id' => $this->monitor->id,
+            'raw_text' => 'lupa check in kemarin jam 8',
+            'requested_date' => '2026-12-27',
+            'requested_time' => '08:00:00',
+            'reason' => 'lupa check in',
+            'status' => 'pending',
+        ]);
+
+        Sanctum::actingAs($this->monitor);
+
+        $this->postJson("/api/corrections/{$ownCorrection->id}/approve")
+            ->assertForbidden()
+            ->assertJson(['message' => 'You cannot approve your own correction.']);
+
+        $this->assertDatabaseHas('corrections', [
+            'id' => $ownCorrection->id,
+            'status' => 'pending',
+        ]);
+        $this->assertDatabaseCount('attendance', 0);
+    }
+
+    public function test_corrections_endpoint_is_rate_limited(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 28, 21, 0, 0, 'Asia/Jakarta'));
+        Sanctum::actingAs($this->operator);
+
+        $this->fakeGeminiJson([
+            'date' => '2026-12-27',
+            'time' => '08:00',
+            'reason' => 'lupa check in',
+        ]);
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/corrections', [
+                'text' => 'lupa check in kemarin jam 8',
+            ])->assertCreated();
+        }
+
+        $this->postJson('/api/corrections', [
+            'text' => 'lupa check in kemarin jam 8',
+        ])->assertTooManyRequests();
+
+        Http::assertSentCount(10);
     }
 }

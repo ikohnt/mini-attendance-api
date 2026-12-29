@@ -16,15 +16,17 @@ Seluruh pencatatan waktu menggunakan **waktu server (`Asia/Jakarta`)**, jarak ke
   - Operator mengirim teks bahasa Indonesia (mis. `"lupa check in kemarin jam 8"`).
   - Gemini API mengembalikan JSON ketat (`date`, `time`, `reason`) dengan konteks tanggal hari ini (`Asia/Jakarta`) dan `null` untuk informasi yang tidak disebutkan.
   - PHP memvalidasi format serta menolak tanggal/jam kosong atau di masa depan (`422`), lalu menyimpan permintaan sebagai `pending` di tabel `corrections`.
-  - Hanya user dengan role **`monitor`** yang dapat menyetujui (`approve`) atau menolak (`reject`); persetujuan tidak akan membuat catatan absen ganda pada tanggal yang sama (`409`).
+  - Hanya user dengan role **`monitor`** yang dapat menyetujui (`approve`) atau menolak (`reject`), tidak boleh menyetujui koreksi milik sendiri (`403`), dan persetujuan tidak akan membuat catatan absen ganda pada tanggal yang sama (`409`).
+  - Catatan absen dari koreksi ditandai `source: "correction"` (dengan `lat`, `lng`, `distance_m` bernilai `null`) agar tidak tersamar sebagai check-in GPS asli (`source: "gps"`).
+  - Endpoint `POST /api/corrections` dibatasi rate limit `throttle:corrections` (10 request/menit per user) untuk melindungi kuota Gemini API.
 - **Halaman `/check-in` Mobile-First**: tampilan Blade + Tailwind dengan form login, jam WIB, tombol **Check in** (`navigator.geolocation` + `fetch`), tampilan status & jarak, serta riwayat absen.
-- **Feature Test Lengkap**: 23 PHPUnit test (termasuk panggilan Gemini yang di-fake dengan `Http::fake()`).
+- **Feature Test Lengkap**: 25 PHPUnit test (termasuk panggilan Gemini yang di-fake dengan `Http::fake()`).
 
 ---
 
 ## Tech Stack
 
-- **Backend**: PHP 8.3+ (teruji di PHP 8.4), Laravel 13, Laravel Sanctum 4
+- **Backend**: PHP 8.4+, Laravel 13, Laravel Sanctum 4
 - **AI Integration**: Google Gemini REST API (`generateContent` JSON schema via Laravel `Http` client)
 - **Database**: MySQL / MariaDB (SQLite in-memory untuk PHPUnit)
 - **Frontend**: Blade, Tailwind CSS v4, Vite
@@ -39,7 +41,7 @@ Seluruh pencatatan waktu menggunakan **waktu server (`Asia/Jakarta`)**, jarak ke
 | `users` | `id`, `name`, `employee_code` (unique), `password` (hashed), `role` (`operator\|monitor`) |
 | `shifts` | `id`, `name`, `start_time`, `end_time`, `late_tolerance_minutes` |
 | `work_sites` | `id`, `name`, `lat`, `lng`, `radius_m` |
-| `attendance` | `id`, `user_id`, `shift_id`, `site_id`, `check_in_at`, `check_in_date`, `lat`, `lng`, `distance_m`, `status` (`on_time\|late`), `unique(user_id, check_in_date)` |
+| `attendance` | `id`, `user_id`, `shift_id`, `site_id`, `check_in_at`, `check_in_date`, `lat` (nullable), `lng` (nullable), `distance_m` (nullable), `status` (`on_time\|late`), `source` (`gps\|correction`), `unique(user_id, check_in_date)` |
 | `corrections` | `id`, `user_id`, `raw_text`, `requested_date`, `requested_time`, `reason`, `status` (`pending\|approved\|rejected`), `reviewed_by`, `reviewed_at` |
 
 ---
@@ -47,7 +49,7 @@ Seluruh pencatatan waktu menggunakan **waktu server (`Asia/Jakarta`)**, jarak ke
 ## Instalasi & Menjalankan Lokal
 
 ### Prasyarat
-- PHP >= 8.3 (dengan ekstensi `pdo_mysql`)
+- PHP >= 8.4 (dengan ekstensi `pdo_mysql`)
 - Composer
 - MySQL / MariaDB
 - Node.js & npm (untuk build aset Tailwind/Vite)
@@ -173,6 +175,7 @@ Status error:
     {
       "id": 1,
       "status": "on_time",
+      "source": "gps",
       "distance_m": 0,
       "lat": -6.1753924,
       "lng": 106.8271528,
@@ -185,7 +188,7 @@ Status error:
 ```
 
 ### 4. Ajukan Koreksi Absen (Plain Language)
-`POST /api/corrections` *(Auth: Sanctum)*
+`POST /api/corrections` *(Auth: Sanctum, rate limit `10/menit` per user)*
 
 **Request**
 ```json
@@ -208,6 +211,7 @@ Status error:
 
 Status error:
 - **`422 Unprocessable Content`**: tanggal/jam tidak ditemukan (`null`), format tidak valid, atau berada di masa depan.
+- **`429 Too Many Requests`**: melebihi batas rate limit (10 request/menit per user).
 - **`503 Service Unavailable`**: `GEMINI_API_KEY` belum dikonfigurasi.
 - **`504 Gateway Timeout`**: request ke Gemini API timeout.
 - **`502 Bad Gateway`**: Gemini API error atau mengembalikan JSON tidak valid.
@@ -227,13 +231,14 @@ Status error:
   "attendance": {
     "id": 2,
     "status": "on_time",
+    "source": "correction",
     "check_in_at": "2026-12-27T08:00:00+07:00"
   }
 }
 ```
 
 Status error:
-- **`403 Forbidden`**: user bukan role `monitor`.
+- **`403 Forbidden`**: user bukan role `monitor` atau mencoba menyetujui koreksi miliknya sendiri.
 - **`409 Conflict`**: koreksi sudah direview sebelumnya atau catatan `attendance` untuk tanggal tersebut sudah ada.
 
 ### 6. Tolak Koreksi (`monitor` only)
@@ -298,5 +303,7 @@ Cakupan pengujian:
   - Tanggal atau jam di masa depan ditolak (`422`)
   - Penanganan Gemini timeout (`504`), HTTP error (`502`), JSON tidak valid (`502`), dan API key kosong (`503`)
   - Proteksi autentikasi (`401`) dan role `operator` ditolak saat approve/reject (`403`)
-  - `monitor` dapat menyetujui (membuat 1 catatan `attendance`) dan menolak koreksi
+  - `monitor` dapat menyetujui (membuat 1 catatan `attendance` dengan `source: "correction"` dan koordinat `null`) dan menolak koreksi
+  - `monitor` diblokir saat mencoba menyetujui koreksi miliknya sendiri (`403`)
   - Persetujuan ditolak (`409`) jika catatan absen pada tanggal tersebut sudah ada
+  - Rate limiting pada `POST /api/corrections` (`429 Too Many Requests` setelah 10 request/menit)

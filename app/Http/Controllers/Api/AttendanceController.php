@@ -73,6 +73,7 @@ class AttendanceController extends Controller
                 'lng' => (float) $validated['lng'],
                 'distance_m' => $distanceM,
                 'status' => $status,
+                'source' => 'gps',
             ]);
         } catch (UniqueConstraintViolationException) {
             return response()->json([
@@ -98,9 +99,10 @@ class AttendanceController extends Controller
             ->map(fn (Attendance $attendance) => [
                 'id' => $attendance->id,
                 'status' => $attendance->status,
-                'distance_m' => (float) $attendance->distance_m,
-                'lat' => (float) $attendance->lat,
-                'lng' => (float) $attendance->lng,
+                'source' => $attendance->source ?? 'gps',
+                'distance_m' => $attendance->distance_m !== null ? (float) $attendance->distance_m : null,
+                'lat' => $attendance->lat !== null ? (float) $attendance->lat : null,
+                'lng' => $attendance->lng !== null ? (float) $attendance->lng : null,
                 'check_in_at' => $attendance->check_in_at->timezone('Asia/Jakarta')->toIso8601String(),
                 'site' => $attendance->site?->name,
                 'shift' => $attendance->shift?->name,

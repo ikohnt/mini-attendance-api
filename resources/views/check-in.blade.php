@@ -247,7 +247,7 @@
                         <div class="min-w-0">
                             <p class="text-xs font-semibold text-slate-900">${formatJakartaDateTime(item.check_in_at)}</p>
                             <p class="mt-0.5 truncate text-[11px] text-slate-500">
-                                ${item.site || 'Work Site'} &bull; Jarak ${Number(item.distance_m).toFixed(1)} m
+                                ${item.site || 'Work Site'} &bull; ${item.source === 'correction' || item.distance_m === null ? 'Koreksi' : `Jarak ${Number(item.distance_m).toFixed(1)} m`}
                             </p>
                         </div>
                         <div class="ml-3 shrink-0">
